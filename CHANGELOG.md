@@ -1,3 +1,18 @@
+# 0.11.3
+
+### Added
+
+- `EntityBuilder::into_bundle` and `OwnedBuiltEntity` for constructing owned dynamic bundles
+  (thanks @saffage!)
+- `From<B: DynamicBundle>` for `EntityBuilder` and `From<B: DynamicBundleClone>` for
+  `EntityBuilderClone` (thanks @itsmunzir!)
+- `BuiltEntityClone::{has, get, get_mut, component_types}` component accessors
+
+### Fixed
+
+- Silenced `clippy::redundant_field_names` warnings in `#[derive(Query)]` output (thanks
+  @qwist1233-cpu!)
+
 # 0.11.2
 
 ### Changed
