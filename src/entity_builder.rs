@@ -396,9 +396,17 @@ unsafe impl DynamicBundleClone for &'_ BuiltEntityClone {
 
 impl From<EntityBuilderClone> for BuiltEntityClone {
     fn from(mut x: EntityBuilderClone) -> Self {
-        // Invalidates x.inner.indices, which can't be accessed via BuiltEntityClone anyway
         x.inner.info.sort_unstable_by_key(|y| y.0);
         x.inner.ids.extend(x.inner.info.iter().map(|y| y.0.id()));
+        // Rebuild indices to let component getters work
+        x.inner.indices.clear();
+        x.inner.indices.extend(
+            x.inner
+                .info
+                .iter()
+                .enumerate()
+                .map(|(i, info)| (info.0.id(), i)),
+        );
         Self(x.inner)
     }
 }
@@ -406,14 +414,6 @@ impl From<EntityBuilderClone> for BuiltEntityClone {
 impl From<BuiltEntityClone> for EntityBuilderClone {
     fn from(mut x: BuiltEntityClone) -> Self {
         x.0.ids.clear();
-        // Rebuild indices to allow component access via EntityBuilderClone API
-        x.0.indices.clear();
-        x.0.indices.extend(
-            x.0.info
-                .iter()
-                .enumerate()
-                .map(|(i, info)| (info.0.id(), i)),
-        );
         EntityBuilderClone { inner: x.0 }
     }
 }
@@ -619,5 +619,27 @@ mod tests {
         b.add(Big(0x4242_4242_4242_4242));
         let rebuilt: EntityBuilderClone = b.build().into();
         assert_eq!(rebuilt.get::<&Small>(), Some(&Small(7)));
+    }
+
+    #[test]
+    fn built_clone_get() {
+        #[derive(Clone, Debug, Eq, PartialEq)]
+        struct Small(u8);
+        #[derive(Clone, Debug, Eq, PartialEq)]
+        struct Big(u64);
+
+        let mut b = EntityBuilderClone::new();
+        b.add(Small(7));
+        b.add(Big(0x4242_4242_4242_4242));
+        let mut built = b.build();
+        assert_eq!(built.get::<&Small>(), Some(&Small(7)));
+        assert_eq!(built.get::<&Big>(), Some(&Big(0x4242_4242_4242_4242)));
+
+        built.get_mut::<&mut Small>().unwrap().0 = 9;
+        assert_eq!(built.get::<&Small>(), Some(&Small(9)));
+
+        let cloned = built.clone();
+        assert_eq!(cloned.get::<&Small>(), Some(&Small(9)));
+        assert_eq!(cloned.get::<&Big>(), Some(&Big(0x4242_4242_4242_4242)));
     }
 }

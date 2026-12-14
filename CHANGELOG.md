@@ -1,3 +1,8 @@
+# 0.11.4
+
+### Fixed
+- `BuiltEntityClone` component accessors read the wrong components' memory
+
 # 0.11.3
 
 ### Added
