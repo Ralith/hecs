@@ -338,6 +338,32 @@ impl<B: DynamicBundleClone> From<B> for EntityBuilderClone {
 #[derive(Clone)]
 pub struct BuiltEntityClone(Common<DynamicClone>);
 
+impl BuiltEntityClone {
+    /// Checks to see if the component of type `T` exists
+    pub fn has<T: Component>(&self) -> bool {
+        self.0.has::<T>()
+    }
+
+    /// Borrow a shared reference `T` to some component type, if it exists
+    ///
+    /// Takes a reference as its type parameter for consistency with
+    /// [`EntityRef::get`](crate::EntityRef::get), even though it cannot be a unique reference
+    /// because `BuiltEntityClone` does not perform dynamic borrow checking.
+    pub fn get<'a, T: ComponentRefShared<'a>>(&'a self) -> Option<T> {
+        self.0.get::<T>()
+    }
+
+    /// Borrow a shared or unique reference `T` to some component type, if it exists
+    pub fn get_mut<'a, T: ComponentRef<'a>>(&'a mut self) -> Option<T> {
+        self.0.get_mut::<T>()
+    }
+
+    /// Enumerate the types of the entity builder's components
+    pub fn component_types(&self) -> impl Iterator<Item = TypeId> + '_ {
+        self.0.component_types()
+    }
+}
+
 unsafe impl DynamicBundle for &'_ BuiltEntityClone {
     fn has<T: Component>(&self) -> bool {
         self.0.has::<T>()
