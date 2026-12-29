@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 use core::cmp;
 use core::convert::TryFrom;
 use core::error::Error;
-use core::iter::ExactSizeIterator;
+use core::iter::{ExactSizeIterator, FusedIterator};
 use core::num::{NonZeroU32, NonZeroU64};
 use core::ops::Range;
 use core::sync::atomic::{AtomicIsize, Ordering};
@@ -118,6 +118,29 @@ pub struct ReserveEntitiesIterator<'a> {
 
     // New Entity IDs to hand out, outside the range of meta.len().
     id_range: core::ops::Range<u32>,
+}
+
+impl ReserveEntitiesIterator<'_> {
+    #[track_caller]
+    pub fn get(&self, i: u32) -> Entity {
+        if let Some(&id) = self.id_iter.as_slice().get(i as usize) {
+            Entity {
+                generation: self.meta[id as usize].generation,
+                id,
+            }
+        } else {
+            let offset = i as usize - self.id_iter.as_slice().len();
+            assert!(
+                offset < self.id_range.len(),
+                "index {i} out of range 0..{}",
+                self.len()
+            );
+            Entity {
+                generation: NonZeroU32::new(1).unwrap(),
+                id: self.id_range.start + offset as u32,
+            }
+        }
+    }
 }
 
 impl Iterator for ReserveEntitiesIterator<'_> {
@@ -838,6 +861,61 @@ mod tests {
     #[test]
     fn reserve_entities() {
         reserve_test_helper(|e, n| e.reserve_entities(n).collect())
+    }
+
+    fn assert_get_matches_iter(mut iter: ReserveEntitiesIterator<'_>) -> Vec<Entity> {
+        let len = iter.len();
+        let expected: Vec<Entity> = (0..len as u32).map(|i| iter.get(i)).collect();
+        for step in 0..len {
+            assert_eq!(iter.len(), len - step);
+            for i in 0..iter.len() {
+                assert_eq!(iter.get(i as u32), expected[step + i]);
+            }
+            #[cfg(feature = "std")]
+            assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                iter.get(iter.len() as u32)
+            }))
+            .is_err());
+            assert_eq!(iter.next(), Some(expected[step]));
+        }
+        assert_eq!(iter.next(), None);
+        #[cfg(feature = "std")]
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| iter.get(0))).is_err());
+        expected
+    }
+
+    #[test]
+    fn reserve_entities_get() {
+        reserve_test_helper(|e, n| assert_get_matches_iter(e.reserve_entities(n)))
+    }
+
+    #[test]
+    fn reserve_entities_get_freelist() {
+        let mut e = Entities::default();
+        let allocs: Vec<Entity> = (0..5).map(|_| e.alloc()).collect();
+        for &entity in &allocs {
+            e.meta[entity.id as usize].location.index = 0;
+        }
+        for entity in allocs {
+            e.free(entity).unwrap();
+        }
+
+        let expected = assert_get_matches_iter(e.reserve_entities(3));
+        assert!(expected.iter().all(|entity| entity.generation.get() == 2));
+    }
+
+    #[test]
+    #[should_panic(expected = "index 4 out of range 0..4")]
+    fn reserve_entities_get_oob() {
+        let mut e = Entities::default();
+        let allocs: Vec<Entity> = (0..2).map(|_| e.alloc()).collect();
+        for &entity in &allocs {
+            e.meta[entity.id as usize].location.index = 0;
+            e.free(entity).unwrap();
+        }
+        let mut iter = e.reserve_entities(5);
+        iter.next().unwrap();
+        iter.get(4);
     }
 
     #[test]
