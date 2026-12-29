@@ -169,6 +169,8 @@ impl Iterator for ReserveEntitiesIterator<'_> {
 
 impl ExactSizeIterator for ReserveEntitiesIterator<'_> {}
 
+impl FusedIterator for ReserveEntitiesIterator<'_> {}
+
 #[derive(Default)]
 pub(crate) struct Entities {
     pub meta: Vec<EntityMeta>,
